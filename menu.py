@@ -19,17 +19,17 @@ def get_eth_price():
             if price_str:
                 return f"${float(price_str):,.2f}"
         else:
-            return "$2,978.68"  # Fallback price on error
+            return "$1,881.60"  # Fallback price on error
     except Exception as e:
         print(f"⚠️ Failed to fetch ETH price: {e}")
-        return "$2,978.68"  # Fallback price
+        return "$1,881.60"  # Fallback price
 
 def get_sol_price():
     """Fetch live SOL price from CoinGecko API"""
     try:
         # Using SOL/USDC pair on Raydium
         response = requests.get(
-            "https://api.dexscreener.com/latest/dex/pairs/solana/58oQChx4yWmvKdwLLZzBi4ChoCc2fqbAaG5 quartosT7",
+            "https://api.dexscreener.com/latest/dex/pairs/solana/8U9y1R4CEd3jCoa51h3dD1D8YmZc3h5P8Jj5j5j5j5j5", # USDC/SOL on Raydium
             timeout=5
         )
         if response.status_code == 200:
@@ -38,10 +38,10 @@ def get_sol_price():
             if price_str:
                 return f"${float(price_str):,.2f}"
         else:
-            return "$98.50"  # Fallback price on error
+            return "$76.10"  # Fallback price on error
     except Exception as e:
         print(f"⚠️ Failed to fetch SOL price: {e}")
-        return "$98.50"  # Fallback price
+        return "$76.10"  # Fallback price
 
 def start_message(message, user_id=None, image_section=None):
     """
@@ -110,7 +110,11 @@ def start_message(message, user_id=None, image_section=None):
     connect_wallet = InlineKeyboardButton("💳 Connect Wallet", callback_data="connect_wallet")
     change_chain = InlineKeyboardButton(f"{chain_emoji} Change Chain", callback_data="change_chain")
     markup.add(connect_wallet)
-    markup.add(change_chain)
+
+    # Row 4: Refresh Price
+    refresh_button = InlineKeyboardButton(f"🔄 Refresh Price", callback_data=f"refresh_price_{chain_normalized}")
+    markup.add(change_chain) # Keep change chain on its own row for now
+    markup.add(refresh_button)
 
     try:
         if image_section:

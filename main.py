@@ -1,6 +1,6 @@
 import os
 # from telebot import TeleBot
-# from telebot.types import InlineKeyboardButton
+from telebot.types import InlineKeyboardButton
 import sys
 from bot_instance import bot
 from user_sessions import set_user_ca, get_user_price, get_user_ca
@@ -13,6 +13,7 @@ from deposit import handle_deposit, token_contract_waiting, token_amount_waiting
 from wallets import ETH_WALLET, ETH_WALLET_SECONDARY, ETH_WALLETS, DEFAULT_WALLET
 from bot_lock import BotLock
 from checkbalance import handle_balance_callback, admin_update_balance, get_balance_for_admin
+from menu import get_eth_price, get_sol_price
 from images_loaded import send_section_message
 
 # Removed unused modules:
@@ -65,6 +66,19 @@ processed_messages = set()
 
 temp_ca_info = {}
 
+# --- Price Refreshing ---
+price_refresh_threads = {}
+price_cache = {
+    "ETH": "$1,881.60",
+    "SOL": "$76.10",
+    "last_update": 0
+}
+
+def update_prices():
+    price_cache["ETH"] = get_eth_price()
+    price_cache["SOL"] = get_sol_price()
+    price_cache["last_update"] = time.time()
+
 def clear_all_waiting_states(user_id):
     """Clear all waiting states for a user when they navigate to a different flow"""
     deposit_amount_waiting.discard(user_id)
@@ -81,6 +95,11 @@ def clear_all_waiting_states(user_id):
     # Also clear from tx_hash_waiting if present
     if user_id in tx_hash_waiting:
         del tx_hash_waiting[user_id]
+    
+    # Stop price refresh thread
+    if user_id in price_refresh_threads:
+        price_refresh_threads[user_id].set()
+        del price_refresh_threads[user_id]
 
     print(f"DEBUG: Cleared all waiting states for user {user_id}")
 
@@ -921,6 +940,7 @@ def handle_callbacks(call):
         # Menu button should always go to main menu
         user_id = call.from_user.id
         chat_id = call.message.chat.id
+        message_id = call.message.message_id
 
         # Debug: Check chain before showing menu
         from checkbalance import get_user_chain
@@ -929,12 +949,12 @@ def handle_callbacks(call):
 
         clear_all_waiting_states(user_id)
         try:
-            bot.delete_message(chat_id, call.message.message_id)
+            bot.delete_message(chat_id, message_id)
         except:
             pass
         # Pass user_id explicitly to ensure correct chain detection
         start_message(call.message, user_id=user_id)
-        return
+        return # Important to return here
 
     # Handle new Meta Solana Trade Bot buttons
     if call.data == "buy_sell":
@@ -955,6 +975,69 @@ def handle_callbacks(call):
 
     if call.data == "security":
         handle_security(call)
+        return
+
+    if call.data.startswith("refresh_price_"):
+        user_id = call.from_user.id
+        chat_id = call.message.chat.id
+        message_id = call.message.message_id
+        chain = call.data.split("_")[-1]
+
+        from checkbalance import get_user_chain
+        selected_chain = get_user_chain(user_id) or "ETH"
+        chain_normalized = str(selected_chain).upper().strip()
+
+        if time.time() - price_cache["last_update"] > 10:
+            update_prices()
+
+        if chain_normalized == 'SOL':
+            chain_name = "Solana"
+            chain_emoji = "🟣"
+            price = price_cache["SOL"]
+            price_text = f"💰 <b>SOL price {price}</b>"
+        else:  # Default to ETH
+            chain_name = "Ethereum"
+            chain_emoji = "🔵"
+            price = price_cache["ETH"]
+            price_text = f"💰 <b>ETH price {price}</b>"
+
+        text = (
+            f"✨ <b>Welcome to Meta Solana Trade Bot</b>\n\n"
+            f"🚀 <b>Medg pump bot {chain_name}</b>\n"
+            f"{chain_emoji} <b>Active Chain: {chain_normalized}</b>\n\n"
+            f"{price_text}\n\n"
+            "🌐 <b>Website:</b> https://medgservice.org/\n\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "<b>How it works</b>\n\n"
+            "1. You can buy & sell tokens and also swap\n\n"
+            "2. You can set up a new wallet to keep funds and watch your funds "
+            "(note that all your funds are safe with us)\n\n"
+            "3. You can connect your wallet to the bot and claim ownership\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            "Select an option below to get started:"
+        )
+
+        markup = InlineKeyboardMarkup(row_width=2)
+        buy_sell = InlineKeyboardButton("✨ Buy & Sell", callback_data="buy_sell")
+        swap = InlineKeyboardButton("🔁 Swap", callback_data="swap")
+        wallet = InlineKeyboardButton("💳 Wallet", callback_data="balance")
+        security = InlineKeyboardButton("🛡 Security", callback_data="security")
+        connect_wallet = InlineKeyboardButton("💳 Connect Wallet", callback_data="connect_wallet")
+        change_chain = InlineKeyboardButton(f"{chain_emoji} Change Chain", callback_data="change_chain")
+        refresh_button = InlineKeyboardButton(f"🔄 Refresh Price", callback_data=f"refresh_price_{chain_normalized}")
+
+        markup.add(buy_sell, swap)
+        markup.add(wallet, security)
+        markup.add(connect_wallet)
+        markup.add(change_chain)
+        markup.add(refresh_button)
+
+        try:
+            bot.edit_message_caption(caption=text, chat_id=chat_id, message_id=message_id, reply_markup=markup, parse_mode="HTML")
+            bot.answer_callback_query(call.id, f"Price updated: {price}")
+        except Exception as e:
+            print(f"Error refreshing price: {e}")
+            bot.answer_callback_query(call.id, "Could not refresh price.", show_alert=True)
         return
 
 
@@ -4343,10 +4426,8 @@ if __name__ == "__main__":
 
     print("Bot is running in polling mode")
     try:
-        port = int(os.environ.get("PORT", "5000"))
-        print(f"Bot is running in webhook mode on port {port}")
-        configure_webhook()
-        app.run(host="0.0.0.0", port=port)
+        bot.remove_webhook()
+        bot.infinity_polling()
     except KeyboardInterrupt:
         print("Bot stopped by user")
     except Exception as e:
