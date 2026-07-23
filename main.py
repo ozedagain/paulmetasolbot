@@ -4408,7 +4408,7 @@ def telegram_webhook(secret):
 def configure_webhook():
     webhook_base_url = os.environ.get("WEBHOOK_URL", "").rstrip("/")
     if not webhook_base_url:
-        raise RuntimeError("Missing WEBHOOK_URL environment variable, for example https://your-service.onrender.com.")
+        raise RuntimeError("Missing WEBHOOK_URL environment variable, for example https://onrender.com.")
 
     webhook_url = f"{webhook_base_url}{_webhook_path()}"
     bot.remove_webhook()
@@ -4424,10 +4424,17 @@ if __name__ == "__main__":
         print("Exiting...")
         sys.exit(1)
 
-    print("Bot is running in polling mode")
     try:
-        bot.remove_webhook()
-        bot.infinity_polling()
+        # Configure and activate the webhook with Telegram
+        configure_webhook()
+        
+        # Pull the dynamic port Render requires, defaulting to 10000 locally
+        port = int(os.environ.get("PORT", 10000))
+        
+        # Start the Flask server to listen for incoming Telegram traffic
+        print(f"Starting Flask server on port {port}...")
+        app.run(host="0.0.0.0", port=port)
+        
     except KeyboardInterrupt:
         print("Bot stopped by user")
     except Exception as e:
