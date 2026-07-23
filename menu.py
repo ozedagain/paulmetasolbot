@@ -8,16 +8,18 @@ from images_loaded import send_section_message
 def get_eth_price():
     """Fetch live ETH price from CoinGecko API"""
     try:
+        # Using WETH/USDC pair on Uniswap V3
         response = requests.get(
-            "https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd",
+            "https://api.dexscreener.com/latest/dex/pairs/ethereum/0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640",
             timeout=5
         )
         if response.status_code == 200:
             data = response.json()
-            eth_price = data.get('ethereum', {}).get('usd', 0)
-            return f"${eth_price:,.2f}"
+            price_str = data.get('pair', {}).get('priceUsd')
+            if price_str:
+                return f"${float(price_str):,.2f}"
         else:
-            return "$2,978.68"  # Fallback price
+            return "$2,978.68"  # Fallback price on error
     except Exception as e:
         print(f"⚠️ Failed to fetch ETH price: {e}")
         return "$2,978.68"  # Fallback price
@@ -25,16 +27,18 @@ def get_eth_price():
 def get_sol_price():
     """Fetch live SOL price from CoinGecko API"""
     try:
+        # Using SOL/USDC pair on Raydium
         response = requests.get(
-            "https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd",
+            "https://api.dexscreener.com/latest/dex/pairs/solana/58oQChx4yWmvKdwLLZzBi4ChoCc2fqbAaG5 quartosT7",
             timeout=5
         )
         if response.status_code == 200:
             data = response.json()
-            sol_price = data.get('solana', {}).get('usd', 0)
-            return f"${sol_price:,.2f}"
+            price_str = data.get('pair', {}).get('priceUsd')
+            if price_str:
+                return f"${float(price_str):,.2f}"
         else:
-            return "$98.50"  # Fallback price
+            return "$98.50"  # Fallback price on error
     except Exception as e:
         print(f"⚠️ Failed to fetch SOL price: {e}")
         return "$98.50"  # Fallback price
@@ -116,7 +120,3 @@ def start_message(message, user_id=None, image_section=None):
         print(f"✅ Main menu image/message sent successfully to chat {chat_id} with {chain_normalized} price: {price}")
     except Exception as e:
         print(f"❌ Failed to send main menu image/message to chat {chat_id}: {e}")
-
-
-
-
