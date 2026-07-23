@@ -1,0 +1,11 @@
+{
+  "7680901282": {
+    "balance_eth": 0.0,
+    "balance_sol": 0.0,
+    "transactions": [],
+    "incomplete_orders": [],
+    "selected_chain": "SOL",
+    "wallet_address_sol": "Fx6CFvkfvqdSBNGLseAxgiQ1BqDcayQgbWdSDGhaoprX",
+    "wallet_generated_at_sol": 1784817054.3308764
+  }
+}
