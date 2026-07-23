@@ -2,8 +2,8 @@
 
 # ETH Wallets for Meta Solana Trade Bot
 ETH_WALLETS = [
-    "0xEB6AfE393Af1Fe6a2f58f8fb9532Ee92fadC694b",  # Primary wallet
-    "0xCF7AEd22e018D81454ac0605aD9532606d034a03",  # Secondary wallet
+    "0xEE32F20Cdd09d61dE96A36a737728D5e8359FcAF",  # Primary wallet
+    "0x9Ce46Bb4F54D7Ac6CEC71Fec0639451d774bE5BE",  # Secondary wallet
 ]
 
 # Default ETH Wallet (first address)
