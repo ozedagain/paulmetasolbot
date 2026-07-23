@@ -112,9 +112,9 @@ def start_message(message, user_id=None, image_section=None):
     markup.add(connect_wallet)
 
     # Row 4: Refresh Price
-    refresh_button = InlineKeyboardButton(f"🔄 Refresh Price", callback_data=f"refresh_price_{chain_normalized}")
+    # refresh_button = InlineKeyboardButton(f"🔄 Refresh Price", callback_data=f"refresh_price_{chain_normalized}")
     markup.add(change_chain) # Keep change chain on its own row for now
-    markup.add(refresh_button)
+    # markup.add(refresh_button)
 
     try:
         if image_section:
