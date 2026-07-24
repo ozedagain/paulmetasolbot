@@ -34,6 +34,29 @@ def is_valid_address_for_chain(address, chain):
     else:  # ETH
         return is_valid_eth_address(address)
 
+def _addresses_match(left, right, chain="ETH"):
+    """Compare token addresses, case-insensitive for ETH and exact for SOL."""
+    if not left or not right:
+        return False
+    if (chain or "ETH").upper() == "SOL":
+        return left == right
+    return left.lower() == right.lower()
+
+
+def _token_from_pair(pair, contract_address, chain="ETH"):
+    """Return (name, symbol) only when the CA matches base or quote; else None."""
+    if not pair:
+        return None
+    for side in ("baseToken", "quoteToken"):
+        token = pair.get(side) or {}
+        if _addresses_match(token.get("address"), contract_address, chain):
+            return (
+                token.get("name", "Unknown Token"),
+                token.get("symbol", "UNKNOWN"),
+            )
+    return None
+
+
 def get_token_info(contract_address, chain="ETH"):
     """Fetch token name and symbol for ETH or SOL via DexScreener (with ETH API fallbacks)."""
     chain = (chain or "ETH").upper()
@@ -45,29 +68,13 @@ def get_token_info(contract_address, chain="ETH"):
         response = requests.get(url, timeout=5)
         if response.status_code == 200:
             pairs = response.json().get("pairs") or []
-            preferred = None
-            for pair in pairs:
-                if pair.get("chainId") == want_chain:
-                    preferred = pair
-                    break
-            if not preferred and pairs:
-                preferred = pairs[0]
-            if preferred:
-                base = preferred.get("baseToken", {}) or {}
-                quote = preferred.get("quoteToken", {}) or {}
-                ca = contract_address
-                if chain == "SOL":
-                    if base.get("address") == ca:
-                        return base.get("name", "Unknown Token"), base.get("symbol", "UNKNOWN")
-                    if quote.get("address") == ca:
-                        return quote.get("name", "Unknown Token"), quote.get("symbol", "UNKNOWN")
-                else:
-                    ca_lower = ca.lower()
-                    if (base.get("address") or "").lower() == ca_lower:
-                        return base.get("name", "Unknown Token"), base.get("symbol", "UNKNOWN")
-                    if (quote.get("address") or "").lower() == ca_lower:
-                        return quote.get("name", "Unknown Token"), quote.get("symbol", "UNKNOWN")
-                return base.get("name", "Unknown Token"), base.get("symbol", "UNKNOWN")
+            # Prefer same-chain pairs, then any pair that actually contains this CA
+            same_chain = [p for p in pairs if p.get("chainId") == want_chain]
+            for pair in same_chain or pairs:
+                matched = _token_from_pair(pair, contract_address, chain)
+                if matched:
+                    return matched
+            # No exact CA match in DexScreener — fall through to other sources
     except Exception as e:
         print(f"Error fetching from DexScreener: {e}")
 
