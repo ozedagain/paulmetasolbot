@@ -656,9 +656,11 @@ def process_withdrawal(call, percentage):
     if not isinstance(balance, (int, float)):
         balance = 0.0
     
+    chain_name = get_user_chain(user_id) or "ETH"
+
     if percentage == "custom":
         # For custom amount, we'll need to handle text input
-        bot.answer_callback_query(call.id, "💵 Please send the withdrawal amount in SOL (e.g., 0.5)")
+        bot.answer_callback_query(call.id, f"💵 Please send the withdrawal amount in {chain_name} (e.g., 0.5)")
         return
     
     # Calculate withdrawal amount
@@ -674,7 +676,7 @@ def process_withdrawal(call, percentage):
         amount = 0
     
     if amount < 0.01:
-        bot.answer_callback_query(call.id, "❌ Amount too small! Minimum is 0.01 ETH")
+        bot.answer_callback_query(call.id, f"❌ Amount too small! Minimum is 0.01 {chain_name}")
         return
     
     # Process withdrawal
@@ -685,8 +687,8 @@ def process_withdrawal(call, percentage):
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 💰 <b>WITHDRAWAL DETAILS</b>
-• Amount Withdrawn: <b>{amount:.4f} ETH</b>
-• Remaining Balance: <b>{new_balance:.4f} ETH</b>
+• Amount Withdrawn: <b>{amount:.4f} {chain_name}</b>
+• Remaining Balance: <b>{new_balance:.4f} {chain_name}</b>
 • Transaction ID: <b>withdraw_{int(time.time())}</b>
 
 ⏰ <b>PROCESSING TIME</b>

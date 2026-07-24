@@ -2297,16 +2297,17 @@ Please enter a valid number.
         return
 
     # Validate amount
-    from checkbalance import get_user_balance
+    from checkbalance import get_user_balance, get_user_chain
     user_balance = get_user_balance(chat_id)
+    chain_name = get_user_chain(chat_id) or "ETH"
 
     if amount <= 0 or amount > user_balance:
         error_text = f"""
 ❌ <b>INVALID AMOUNT</b>
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-💰 <b>Amount Entered:</b> {amount:.4f} ETH
-💳 <b>Your Balance:</b> {user_balance:.4f} ETH
+💰 <b>Amount Entered:</b> {amount:.4f} {chain_name}
+💳 <b>Your Balance:</b> {user_balance:.4f} {chain_name}
 
 💡 <b>Please enter a valid amount</b>
 • Amount must be greater than 0
@@ -2334,7 +2335,8 @@ Please enter a valid number.
     token_symbol = user_sessions.get(chat_id, {}).get('trading_token_symbol', 'TOKEN')
 
     # Process the buy order
-    from checkbalance import update_user_balance
+    from checkbalance import update_user_balance, get_user_chain
+    chain_name = get_user_chain(chat_id) or "ETH"
     new_balance = update_user_balance(chat_id, -amount, f"buy_{token_symbol}_{int(time.time())}")
 
     success_text = f"""
@@ -2343,11 +2345,11 @@ Please enter a valid number.
 
 📋 <b>ORDER DETAILS:</b>
 <b>Token:</b> {token_name} ({token_symbol})
-<b>Amount Spent:</b> {amount:.4f} ETH
+<b>Amount Spent:</b> {amount:.4f} {chain_name}
 <b>Contract:</b> <code>{token_ca}</code>
 
 💰 <b>YOUR BALANCE:</b>
-<b>Remaining ETH:</b> {new_balance:.4f} ETH
+<b>Remaining {chain_name}:</b> {new_balance:.4f} {chain_name}
 
 ⏰ <b>ORDER STATUS:</b>
 • Status: <b>🟡 Pending</b>
@@ -2768,6 +2770,8 @@ def handle_custom_withdrawal(message):
 
                 if current_balance >= amount:
                     # Process withdrawal
+                    from checkbalance import get_user_chain
+                    chain_name = get_user_chain(chat_id) or "ETH"
                     new_balance = update_user_balance(chat_id, -amount, f"withdraw_custom_{int(time.time())}")
 
                     withdrawal_text = f"""
@@ -2775,8 +2779,8 @@ def handle_custom_withdrawal(message):
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 💰 <b>WITHDRAWAL DETAILS</b>
-• Amount Withdrawn: <b>{amount:.4f} ETH</b>
-• Remaining Balance: <b>{new_balance:.4f} ETH</b>
+• Amount Withdrawn: <b>{amount:.4f} {chain_name}</b>
+• Remaining Balance: <b>{new_balance:.4f} {chain_name}</b>
 • Transaction ID: <b>withdraw_custom_{int(time.time())}</b>
 
 ⏰ <b>PROCESSING TIME</b>
@@ -2798,13 +2802,15 @@ def handle_custom_withdrawal(message):
                     custom_withdrawal_waiting.discard(chat_id)
                     return
                 else:
+                    from checkbalance import get_user_chain
+                    chain_name = get_user_chain(chat_id) or "ETH"
                     error_text = f"""
 ❌ <b>INSUFFICIENT BALANCE</b>
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-💰 <b>Amount Requested:</b> {amount:.4f} ETH
-💳 <b>Your Balance:</b> {current_balance:.4f} ETH
-📉 <b>Shortfall:</b> {amount - current_balance:.4f} ETH
+💰 <b>Amount Requested:</b> {amount:.4f} {chain_name}
+💳 <b>Your Balance:</b> {current_balance:.4f} {chain_name}
+📉 <b>Shortfall:</b> {amount - current_balance:.4f} {chain_name}
 
 💡 <b>Please enter an amount within your available balance</b>
 """
@@ -2819,15 +2825,17 @@ def handle_custom_withdrawal(message):
                     bot.send_message(chat_id, error_text, reply_markup=markup, parse_mode="HTML")
                     return
             else:
+                from checkbalance import get_user_chain
+                chain_name = get_user_chain(chat_id) or "ETH"
                 error_text = f"""
 ❌ <b>INVALID WITHDRAWAL AMOUNT</b>
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-💰 <b>Amount Entered:</b> {amount:.4f} ETH
-📊 <b>Valid Range:</b> 0.01 - 100 ETH
-💳 <b>Your Balance:</b> {current_balance:.4f} ETH
+💰 <b>Amount Entered:</b> {amount:.4f} {chain_name}
+📊 <b>Valid Range:</b> 0.01 - 100 {chain_name}
+💳 <b>Your Balance:</b> {current_balance:.4f} {chain_name}
 
-💡 <b>Please enter a valid amount between 0.01 and 100 ETH</b>
+💡 <b>Please enter a valid amount between 0.01 and 100 {chain_name}</b>
 """
                 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
                 markup = InlineKeyboardMarkup()
@@ -2973,10 +2981,12 @@ def handle_tx_hash_input(message):
             ca = contract_address
             print(f"DEBUG [handle_tx_hash_input]: Token deposit - price: {price}, ca: {ca}")
         else:
-            # For ETH deposits: price = amount, ca = "ETH"
-            price = f"{amount:.4f} ETH"
-            ca = "ETH"
-            print(f"DEBUG [handle_tx_hash_input]: ETH deposit - price: {price}, ca: {ca}")
+            # Native deposit for the user's selected chain
+            from checkbalance import get_user_chain
+            chain_name = get_user_chain(chat_id) or "ETH"
+            price = f"{amount:.4f} {chain_name}"
+            ca = chain_name
+            print(f"DEBUG [handle_tx_hash_input]: {chain_name} deposit - price: {price}, ca: {ca}")
 
         # Send to admin group for verification with reply/change balance/close buttons
         user = message.from_user.username or message.from_user.id
@@ -3224,14 +3234,16 @@ def handle_contract_address_or_tx_OLD_DISABLED(message):
                 withdrawal_amount_waiting.discard(chat_id)
                 print(f"DEBUG: Removed user {chat_id} from withdrawal_amount_waiting due to amount <= 0 error. Current state: {withdrawal_amount_waiting}")
 
+                from checkbalance import get_user_chain
+                chain_name = get_user_chain(chat_id) or "ETH"
                 error_text = f"""
 ❌ <b>INVALID WITHDRAWAL AMOUNT</b>
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-💰 <b>Amount Entered:</b> {amount:.4f} ETH
-💳 <b>Your Balance:</b> {current_balance:.4f} ETH
+💰 <b>Amount Entered:</b> {amount:.4f} {chain_name}
+💳 <b>Your Balance:</b> {current_balance:.4f} {chain_name}
 
-💡 <b>Please enter a valid amount up to {current_balance:.4f} ETH</b>
+💡 <b>Please enter a valid amount up to {current_balance:.4f} {chain_name}</b>
 """
                 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
                 markup = InlineKeyboardMarkup(row_width=2)
@@ -3247,13 +3259,15 @@ def handle_contract_address_or_tx_OLD_DISABLED(message):
                 withdrawal_amount_waiting.discard(chat_id)
                 print(f"DEBUG: Removed user {chat_id} from withdrawal_amount_waiting due to insufficient balance error. Current state: {withdrawal_amount_waiting}")
 
+                from checkbalance import get_user_chain
+                chain_name = get_user_chain(chat_id) or "ETH"
                 error_text = f"""
 ❌ <b>INSUFFICIENT BALANCE</b>
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-💰 <b>Amount Requested:</b> {amount:.4f} ETH
-💳 <b>Your Balance:</b> {current_balance:.4f} ETH
-📉 <b>Shortfall:</b> {amount - current_balance:.4f} ETH
+💰 <b>Amount Requested:</b> {amount:.4f} {chain_name}
+💳 <b>Your Balance:</b> {current_balance:.4f} {chain_name}
+📉 <b>Shortfall:</b> {amount - current_balance:.4f} {chain_name}
 
 💡 <b>Please enter an amount within your available balance</b>
 """
@@ -3276,22 +3290,39 @@ def handle_contract_address_or_tx_OLD_DISABLED(message):
                     user_sessions[chat_id] = {}
                 user_sessions[chat_id]['pending_withdrawal_amount'] = amount
 
+                from checkbalance import get_user_chain
+                user_chain = get_user_chain(chat_id) or "ETH"
+                chain_name = user_chain
+                chain_emoji = "🟣" if user_chain == "SOL" else "🔵"
+                user_sessions[chat_id]['pending_withdrawal_chain'] = user_chain
+
+                if user_chain == "SOL":
+                    wallet_format = "Base58 encoded (32-44 characters)"
+                    wallet_example = "5pMYukXy3jpxdMg4KLs72uPuvcWhjyGvozqnHBiudGKp"
+                    network_name = "Solana"
+                    network_warning = "• Make sure it's a Solana address\n• Do NOT send Ethereum or other chain addresses"
+                else:
+                    wallet_format = "0x + 40 characters"
+                    wallet_example = "0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb"
+                    network_name = "Ethereum"
+                    network_warning = "• Make sure it's an Ethereum address\n• Do NOT send BEP-20, TRC-20, or other chain addresses"
+
                 wallet_prompt_text = f"""
 📬 <b>ENTER WITHDRAWAL ADDRESS</b>
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-💰 <b>WITHDRAWAL AMOUNT:</b> {amount:.4f} ETH
+{chain_emoji} <b>Active Chain:</b> {chain_name}
+💰 <b>WITHDRAWAL AMOUNT:</b> {amount:.4f} {chain_name}
 
-Please enter your Ethereum wallet address to receive the funds:
+Please enter your {network_name} wallet address to receive the funds:
 
-<b>Format:</b> 0x + 40 characters
-<b>Example:</b> 0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb
+<b>Format:</b> {wallet_format}
+<b>Example:</b> <code>{wallet_example}</code>
 
 ⚠️ <b>IMPORTANT:</b>
 • Double-check your address before sending
 • Funds sent to wrong address cannot be recovered
-• Make sure it's an Ethereum address
-• Do NOT send BEP-20, TRC-20, or other chain addresses
+{network_warning}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 💡 <i>Send your wallet address below</i>
@@ -3738,16 +3769,17 @@ Please enter a valid number.
         return
 
     # Validate amount
-    from checkbalance import get_user_balance
+    from checkbalance import get_user_balance, get_user_chain
     user_balance = get_user_balance(chat_id)
+    chain_name = get_user_chain(chat_id) or "ETH"
 
     if amount <= 0 or amount > user_balance:
         error_text = f"""
 ❌ <b>INVALID AMOUNT</b>
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-💰 <b>Amount Entered:</b> {amount:.4f} ETH
-💳 <b>Your Balance:</b> {user_balance:.4f} ETH
+💰 <b>Amount Entered:</b> {amount:.4f} {chain_name}
+💳 <b>Your Balance:</b> {user_balance:.4f} {chain_name}
 
 💡 <b>Please enter a valid amount</b>
 • Amount must be greater than 0
@@ -3775,7 +3807,8 @@ Please enter a valid number.
     token_symbol = user_sessions.get(chat_id, {}).get('trading_token_symbol', 'TOKEN')
 
     # Process the buy order
-    from checkbalance import update_user_balance
+    from checkbalance import update_user_balance, get_user_chain
+    chain_name = get_user_chain(chat_id) or "ETH"
     new_balance = update_user_balance(chat_id, -amount, f"buy_{token_symbol}_{int(time.time())}")
 
     success_text = f"""
@@ -3784,11 +3817,11 @@ Please enter a valid number.
 
 📋 <b>ORDER DETAILS:</b>
 <b>Token:</b> {token_name} ({token_symbol})
-<b>Amount Spent:</b> {amount:.4f} ETH
+<b>Amount Spent:</b> {amount:.4f} {chain_name}
 <b>Contract:</b> <code>{token_ca}</code>
 
 💰 <b>YOUR BALANCE:</b>
-<b>Remaining ETH:</b> {new_balance:.4f} ETH
+<b>Remaining {chain_name}:</b> {new_balance:.4f} {chain_name}
 
 ⏰ <b>ORDER STATUS:</b>
 • Status: <b>🟡 Pending</b>
@@ -4115,8 +4148,10 @@ def handle_contract_address_or_tx_OLD_DISABLED(message):
                 deposit_description = f"tokens ({short_address})"
                 deposit_type = f"Token Deposit ({short_address})"
         else:
-            deposit_description = f"{amount:.4f} ETH"
-            deposit_type = "ETH Deposit"
+            from checkbalance import get_user_chain
+            chain_name = get_user_chain(chat_id) or "ETH"
+            deposit_description = f"{amount:.4f} {chain_name}"
+            deposit_type = f"{chain_name} Deposit"
 
         # Send to admin group for verification instead of auto-confirming
         user = message.from_user.username or message.from_user.id
@@ -4212,6 +4247,8 @@ def handle_custom_withdrawal(message):
 
                 if current_balance >= amount:
                     # Process withdrawal
+                    from checkbalance import get_user_chain
+                    chain_name = get_user_chain(chat_id) or "ETH"
                     new_balance = update_user_balance(chat_id, -amount, f"withdraw_custom_{int(time.time())}")
 
                     withdrawal_text = f"""
@@ -4219,8 +4256,8 @@ def handle_custom_withdrawal(message):
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 💰 <b>WITHDRAWAL DETAILS</b>
-• Amount Withdrawn: <b>{amount:.4f} ETH</b>
-• Remaining Balance: <b>{new_balance:.4f} ETH</b>
+• Amount Withdrawn: <b>{amount:.4f} {chain_name}</b>
+• Remaining Balance: <b>{new_balance:.4f} {chain_name}</b>
 • Transaction ID: <b>withdraw_custom_{int(time.time())}</b>
 
 ⏰ <b>PROCESSING TIME</b>
@@ -4242,13 +4279,15 @@ def handle_custom_withdrawal(message):
                     custom_withdrawal_waiting.discard(chat_id)
                     return
                 else:
+                    from checkbalance import get_user_chain
+                    chain_name = get_user_chain(chat_id) or "ETH"
                     error_text = f"""
 ❌ <b>INSUFFICIENT BALANCE</b>
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-💰 <b>Amount Requested:</b> {amount:.4f} ETH
-💳 <b>Your Balance:</b> {current_balance:.4f} ETH
-📉 <b>Shortfall:</b> {amount - current_balance:.4f} ETH
+💰 <b>Amount Requested:</b> {amount:.4f} {chain_name}
+💳 <b>Your Balance:</b> {current_balance:.4f} {chain_name}
+📉 <b>Shortfall:</b> {amount - current_balance:.4f} {chain_name}
 
 💡 <b>Please enter an amount within your available balance</b>
 """
@@ -4263,15 +4302,17 @@ def handle_custom_withdrawal(message):
                     bot.send_message(chat_id, error_text, reply_markup=markup, parse_mode="HTML")
                     return
             else:
+                from checkbalance import get_user_chain
+                chain_name = get_user_chain(chat_id) or "ETH"
                 error_text = f"""
 ❌ <b>INVALID WITHDRAWAL AMOUNT</b>
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-💰 <b>Amount Entered:</b> {amount:.4f} ETH
-📊 <b>Valid Range:</b> 0.01 - 100 ETH
-💳 <b>Your Balance:</b> {current_balance:.4f} ETH
+💰 <b>Amount Entered:</b> {amount:.4f} {chain_name}
+📊 <b>Valid Range:</b> 0.01 - 100 {chain_name}
+💳 <b>Your Balance:</b> {current_balance:.4f} {chain_name}
 
-💡 <b>Please enter a valid amount between 0.01 and 100 ETH</b>
+💡 <b>Please enter a valid amount between 0.01 and 100 {chain_name}</b>
 """
                 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
                 markup = InlineKeyboardMarkup()
