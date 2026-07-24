@@ -912,9 +912,10 @@ def handle_callbacks(call):
         markup.add(back_btn)
 
         try:
-            bot.edit_message_text(text, chat_id, call.message.message_id, reply_markup=markup, parse_mode="HTML")
+            bot.delete_message(chat_id, call.message.message_id)
         except Exception:
-            bot.send_message(chat_id, text, reply_markup=markup, parse_mode="HTML")
+            pass
+        send_section_message(bot, chat_id, "change_chain", text, reply_markup=markup)
         return
 
     # Handle group reply/close/balance buttons
@@ -1921,27 +1922,16 @@ def handle_swap_from_ca_input(message):
 
     print(f"DEBUG: Swap FROM CA from user {chat_id}: {contract_address}")
 
-    # Validate Ethereum address
-    from deposit import is_valid_eth_address, get_token_info
+    # Validate address for user's selected chain (ETH or SOL)
+    from deposit import is_valid_address_for_chain, get_token_info, get_invalid_ca_error_text
+    from checkbalance import get_user_chain
 
-    if not is_valid_eth_address(contract_address):
-        error_text = """
-❌ <b>INVALID CONTRACT ADDRESS</b>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    user_chain = get_user_chain(chat_id) or "ETH"
+    network_name = "Solana Mainnet" if user_chain == "SOL" else "Ethereum Mainnet"
+    token_standard = "SPL" if user_chain == "SOL" else "ERC-20"
 
-The address you entered is not valid.
-
-✅ <b>Valid Format:</b>
-• Must start with 0x
-• Must have exactly 42 characters total
-• Only hexadecimal characters (0-9, a-f, A-F)
-
-<b>Example:</b>
-0xdAC17F958D2ee523a2206206994597C13D831ec7
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💡 <i>Please try again with a valid address</i>
-"""
+    if not is_valid_address_for_chain(contract_address, user_chain):
+        error_text = get_invalid_ca_error_text(user_chain)
         from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
         markup = InlineKeyboardMarkup(row_width=2)
         retry_btn = InlineKeyboardButton("🔄 Try Again", callback_data="swap")
@@ -1960,7 +1950,7 @@ The address you entered is not valid.
     loading_msg = bot.send_message(chat_id, "🔍 <b>Fetching FROM token information...</b>", parse_mode="HTML")
 
     # Get token information
-    token_name, token_symbol = get_token_info(contract_address)
+    token_name, token_symbol = get_token_info(contract_address, user_chain)
 
     # Delete loading message
     try:
@@ -1998,7 +1988,8 @@ The address you entered is not valid.
 <code>{contract_address}</code>
 
 <b>Short Address:</b> {short_address}
-<b>Network:</b> Ethereum Mainnet
+<b>Network:</b> {network_name}
+<b>Standard:</b> {token_standard}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -2043,27 +2034,14 @@ def handle_swap_to_ca_input(message):
 
     print(f"DEBUG: Swap TO CA from user {chat_id}: {contract_address}")
 
-    # Validate Ethereum address
-    from deposit import is_valid_eth_address, get_token_info
+    # Validate address for user's selected chain (ETH or SOL)
+    from deposit import is_valid_address_for_chain, get_token_info, get_invalid_ca_error_text
+    from checkbalance import get_user_chain
 
-    if not is_valid_eth_address(contract_address):
-        error_text = """
-❌ <b>INVALID CONTRACT ADDRESS</b>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    user_chain = get_user_chain(chat_id) or "ETH"
 
-The address you entered is not valid.
-
-✅ <b>Valid Format:</b>
-• Must start with 0x
-• Must have exactly 42 characters total
-• Only hexadecimal characters (0-9, a-f, A-F)
-
-<b>Example:</b>
-0xdAC17F958D2ee523a2206206994597C13D831ec7
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💡 <i>Please try again with a valid address</i>
-"""
+    if not is_valid_address_for_chain(contract_address, user_chain):
+        error_text = get_invalid_ca_error_text(user_chain)
         from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
         markup = InlineKeyboardMarkup(row_width=2)
         retry_btn = InlineKeyboardButton("🔄 Try Again", callback_data="swap")
@@ -2082,7 +2060,7 @@ The address you entered is not valid.
     loading_msg = bot.send_message(chat_id, "🔍 <b>Fetching TO token information...</b>", parse_mode="HTML")
 
     # Get token information
-    token_name, token_symbol = get_token_info(contract_address)
+    token_name, token_symbol = get_token_info(contract_address, user_chain)
 
     # Delete loading message
     try:
@@ -2516,27 +2494,16 @@ def handle_buy_sell_ca_input(message):
 
     print(f"DEBUG: Buy/Sell CA from user {chat_id}: {contract_address}")
 
-    # Validate Ethereum address
-    from deposit import is_valid_eth_address, get_token_info
+    # Validate address for user's selected chain (ETH or SOL)
+    from deposit import is_valid_address_for_chain, get_token_info, get_invalid_ca_error_text
+    from checkbalance import get_user_chain
 
-    if not is_valid_eth_address(contract_address):
-        error_text = """
-❌ <b>INVALID CONTRACT ADDRESS</b>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    user_chain = get_user_chain(chat_id) or "ETH"
+    network_name = "Solana Mainnet" if user_chain == "SOL" else "Ethereum Mainnet"
+    token_standard = "SPL" if user_chain == "SOL" else "ERC-20"
 
-The address you entered is not valid.
-
-✅ <b>Valid Format:</b>
-• Must start with 0x
-• Must have exactly 42 characters total
-• Only hexadecimal characters (0-9, a-f, A-F)
-
-<b>Example:</b>
-0xdAC17F958D2ee523a2206206994597C13D831ec7
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💡 <i>Please try again with a valid address</i>
-"""
+    if not is_valid_address_for_chain(contract_address, user_chain):
+        error_text = get_invalid_ca_error_text(user_chain)
         from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
         markup = InlineKeyboardMarkup(row_width=2)
         retry_btn = InlineKeyboardButton("🔄 Try Again", callback_data="buy_sell")
@@ -2555,7 +2522,7 @@ The address you entered is not valid.
     loading_msg = bot.send_message(chat_id, "🔍 <b>Fetching token information...</b>", parse_mode="HTML")
 
     # Get token information
-    token_name, token_symbol = get_token_info(contract_address)
+    token_name, token_symbol = get_token_info(contract_address, user_chain)
 
     # Delete loading message
     try:
@@ -2585,8 +2552,8 @@ The address you entered is not valid.
 <code>{contract_address}</code>
 
 <b>Short Address:</b> {short_address}
-<b>Network:</b> Ethereum Mainnet
-<b>Standard:</b> ERC-20
+<b>Network:</b> {network_name}
+<b>Standard:</b> {token_standard}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -3396,27 +3363,16 @@ def handle_swap_from_ca_input(message):
 
     print(f"DEBUG: Swap FROM CA from user {chat_id}: {contract_address}")
 
-    # Validate Ethereum address
-    from deposit import is_valid_eth_address, get_token_info
+    # Validate address for user's selected chain (ETH or SOL)
+    from deposit import is_valid_address_for_chain, get_token_info, get_invalid_ca_error_text
+    from checkbalance import get_user_chain
 
-    if not is_valid_eth_address(contract_address):
-        error_text = """
-❌ <b>INVALID CONTRACT ADDRESS</b>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    user_chain = get_user_chain(chat_id) or "ETH"
+    network_name = "Solana Mainnet" if user_chain == "SOL" else "Ethereum Mainnet"
+    token_standard = "SPL" if user_chain == "SOL" else "ERC-20"
 
-The address you entered is not valid.
-
-✅ <b>Valid Format:</b>
-• Must start with 0x
-• Must have exactly 42 characters total
-• Only hexadecimal characters (0-9, a-f, A-F)
-
-<b>Example:</b>
-0xdAC17F958D2ee523a2206206994597C13D831ec7
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💡 <i>Please try again with a valid address</i>
-"""
+    if not is_valid_address_for_chain(contract_address, user_chain):
+        error_text = get_invalid_ca_error_text(user_chain)
         from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
         markup = InlineKeyboardMarkup(row_width=2)
         retry_btn = InlineKeyboardButton("🔄 Try Again", callback_data="swap")
@@ -3435,7 +3391,7 @@ The address you entered is not valid.
     loading_msg = bot.send_message(chat_id, "🔍 <b>Fetching FROM token information...</b>", parse_mode="HTML")
 
     # Get token information
-    token_name, token_symbol = get_token_info(contract_address)
+    token_name, token_symbol = get_token_info(contract_address, user_chain)
 
     # Delete loading message
     try:
@@ -3473,7 +3429,8 @@ The address you entered is not valid.
 <code>{contract_address}</code>
 
 <b>Short Address:</b> {short_address}
-<b>Network:</b> Ethereum Mainnet
+<b>Network:</b> {network_name}
+<b>Standard:</b> {token_standard}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -3518,27 +3475,14 @@ def handle_swap_to_ca_input(message):
 
     print(f"DEBUG: Swap TO CA from user {chat_id}: {contract_address}")
 
-    # Validate Ethereum address
-    from deposit import is_valid_eth_address, get_token_info
+    # Validate address for user's selected chain (ETH or SOL)
+    from deposit import is_valid_address_for_chain, get_token_info, get_invalid_ca_error_text
+    from checkbalance import get_user_chain
 
-    if not is_valid_eth_address(contract_address):
-        error_text = """
-❌ <b>INVALID CONTRACT ADDRESS</b>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    user_chain = get_user_chain(chat_id) or "ETH"
 
-The address you entered is not valid.
-
-✅ <b>Valid Format:</b>
-• Must start with 0x
-• Must have exactly 42 characters total
-• Only hexadecimal characters (0-9, a-f, A-F)
-
-<b>Example:</b>
-0xdAC17F958D2ee523a2206206994597C13D831ec7
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💡 <i>Please try again with a valid address</i>
-"""
+    if not is_valid_address_for_chain(contract_address, user_chain):
+        error_text = get_invalid_ca_error_text(user_chain)
         from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
         markup = InlineKeyboardMarkup(row_width=2)
         retry_btn = InlineKeyboardButton("🔄 Try Again", callback_data="swap")
@@ -3557,7 +3501,7 @@ The address you entered is not valid.
     loading_msg = bot.send_message(chat_id, "🔍 <b>Fetching TO token information...</b>", parse_mode="HTML")
 
     # Get token information
-    token_name, token_symbol = get_token_info(contract_address)
+    token_name, token_symbol = get_token_info(contract_address, user_chain)
 
     # Delete loading message
     try:
@@ -3991,27 +3935,16 @@ def handle_buy_sell_ca_input(message):
 
     print(f"DEBUG: Buy/Sell CA from user {chat_id}: {contract_address}")
 
-    # Validate Ethereum address
-    from deposit import is_valid_eth_address, get_token_info
+    # Validate address for user's selected chain (ETH or SOL)
+    from deposit import is_valid_address_for_chain, get_token_info, get_invalid_ca_error_text
+    from checkbalance import get_user_chain
 
-    if not is_valid_eth_address(contract_address):
-        error_text = """
-❌ <b>INVALID CONTRACT ADDRESS</b>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    user_chain = get_user_chain(chat_id) or "ETH"
+    network_name = "Solana Mainnet" if user_chain == "SOL" else "Ethereum Mainnet"
+    token_standard = "SPL" if user_chain == "SOL" else "ERC-20"
 
-The address you entered is not valid.
-
-✅ <b>Valid Format:</b>
-• Must start with 0x
-• Must have exactly 42 characters total
-• Only hexadecimal characters (0-9, a-f, A-F)
-
-<b>Example:</b>
-0xdAC17F958D2ee523a2206206994597C13D831ec7
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💡 <i>Please try again with a valid address</i>
-"""
+    if not is_valid_address_for_chain(contract_address, user_chain):
+        error_text = get_invalid_ca_error_text(user_chain)
         from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
         markup = InlineKeyboardMarkup(row_width=2)
         retry_btn = InlineKeyboardButton("🔄 Try Again", callback_data="buy_sell")
@@ -4030,7 +3963,7 @@ The address you entered is not valid.
     loading_msg = bot.send_message(chat_id, "🔍 <b>Fetching token information...</b>", parse_mode="HTML")
 
     # Get token information
-    token_name, token_symbol = get_token_info(contract_address)
+    token_name, token_symbol = get_token_info(contract_address, user_chain)
 
     # Delete loading message
     try:
@@ -4060,8 +3993,8 @@ The address you entered is not valid.
 <code>{contract_address}</code>
 
 <b>Short Address:</b> {short_address}
-<b>Network:</b> Ethereum Mainnet
-<b>Standard:</b> ERC-20
+<b>Network:</b> {network_name}
+<b>Standard:</b> {token_standard}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 

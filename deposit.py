@@ -34,13 +34,51 @@ def is_valid_address_for_chain(address, chain):
     else:  # ETH
         return is_valid_eth_address(address)
 
-def get_token_info(contract_address):
-    """Fetch token name and symbol from contract address using Etherscan API"""
+def get_token_info(contract_address, chain="ETH"):
+    """Fetch token name and symbol for ETH or SOL via DexScreener (with ETH API fallbacks)."""
+    chain = (chain or "ETH").upper()
+    want_chain = "solana" if chain == "SOL" else "ethereum"
+
+    # DexScreener works for both Ethereum and Solana tokens
     try:
-        # Try to get token info from Etherscan (no API key needed for this endpoint)
+        url = f"https://api.dexscreener.com/latest/dex/tokens/{contract_address}"
+        response = requests.get(url, timeout=5)
+        if response.status_code == 200:
+            pairs = response.json().get("pairs") or []
+            preferred = None
+            for pair in pairs:
+                if pair.get("chainId") == want_chain:
+                    preferred = pair
+                    break
+            if not preferred and pairs:
+                preferred = pairs[0]
+            if preferred:
+                base = preferred.get("baseToken", {}) or {}
+                quote = preferred.get("quoteToken", {}) or {}
+                ca = contract_address
+                if chain == "SOL":
+                    if base.get("address") == ca:
+                        return base.get("name", "Unknown Token"), base.get("symbol", "UNKNOWN")
+                    if quote.get("address") == ca:
+                        return quote.get("name", "Unknown Token"), quote.get("symbol", "UNKNOWN")
+                else:
+                    ca_lower = ca.lower()
+                    if (base.get("address") or "").lower() == ca_lower:
+                        return base.get("name", "Unknown Token"), base.get("symbol", "UNKNOWN")
+                    if (quote.get("address") or "").lower() == ca_lower:
+                        return quote.get("name", "Unknown Token"), quote.get("symbol", "UNKNOWN")
+                return base.get("name", "Unknown Token"), base.get("symbol", "UNKNOWN")
+    except Exception as e:
+        print(f"Error fetching from DexScreener: {e}")
+
+    if chain == "SOL":
+        return "Unknown Token", "UNKNOWN"
+
+    # ETH fallbacks
+    try:
         url = f"https://api.etherscan.io/api?module=token&action=tokeninfo&contractaddress={contract_address}"
         response = requests.get(url, timeout=5)
-        
+
         if response.status_code == 200:
             data = response.json()
             if data.get('status') == '1' and data.get('result'):
@@ -50,12 +88,11 @@ def get_token_info(contract_address):
                 return token_name, token_symbol
     except Exception as e:
         print(f"Error fetching token info: {e}")
-    
-    # Fallback: Try CoinGecko API
+
     try:
         url = f"https://api.coingecko.com/api/v3/coins/ethereum/contract/{contract_address}"
         response = requests.get(url, timeout=5)
-        
+
         if response.status_code == 200:
             data = response.json()
             token_name = data.get('name', 'Unknown Token')
@@ -63,9 +100,47 @@ def get_token_info(contract_address):
             return token_name, token_symbol
     except Exception as e:
         print(f"Error fetching from CoinGecko: {e}")
-    
-    # If both fail, return generic
+
     return "Unknown Token", "UNKNOWN"
+
+
+def get_invalid_ca_error_text(chain="ETH"):
+    """Chain-specific invalid contract address error text."""
+    if (chain or "ETH").upper() == "SOL":
+        return """
+❌ <b>INVALID CONTRACT ADDRESS</b>
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The address you entered is not a valid Solana (SPL) token address.
+
+✅ <b>Valid Format:</b>
+• Base58 encoded address
+• Typically 32–44 characters
+• No 0x prefix
+
+<b>Example:</b>
+EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💡 <i>Please try again with a valid Solana address</i>
+"""
+    return """
+❌ <b>INVALID CONTRACT ADDRESS</b>
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The address you entered is not valid.
+
+✅ <b>Valid Format:</b>
+• Must start with 0x
+• Must have exactly 42 characters total
+• Only hexadecimal characters (0-9, a-f, A-F)
+
+<b>Example:</b>
+0xdAC17F958D2ee523a2206206994597C13D831ec7
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💡 <i>Please try again with a valid address</i>
+"""
 
 def handle_deposit(call):
     """Show deposit options menu - chain-specific native token or Tokens"""
