@@ -4,6 +4,7 @@ bot.lock
 
 # User data
 user_balances.json
+admin_groups.json
 
 # Python cache
 __pycache__/

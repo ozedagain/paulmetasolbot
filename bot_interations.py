@@ -69,6 +69,9 @@ try:
 except ValueError as e:
     raise RuntimeError("Invalid TELEGRAM_GROUP_CHAT_ID; it must be an integer.") from e
 
+# Extra admin groups added via /tgadd (persisted). Default env group is always included.
+ADMIN_GROUPS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_groups.json")
+
 # Store mapping from group message_id to user chat_id
 reply_targets = {}
 
@@ -78,10 +81,110 @@ admin_reply_state = {}
 # Store admin reply modes (for continuous reply mode)
 admin_reply_modes = {}
 
+
+def _load_extra_admin_groups():
+    """Load extra admin group IDs from disk. Silent on failure."""
+    try:
+        if not os.path.exists(ADMIN_GROUPS_FILE):
+            return []
+        import json
+        with open(ADMIN_GROUPS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, list):
+            return []
+        groups = []
+        for item in data:
+            try:
+                groups.append(int(item))
+            except (TypeError, ValueError):
+                continue
+        return groups
+    except Exception:
+        return []
+
+
+def _save_extra_admin_groups(groups):
+    """Persist extra admin group IDs. Silent on failure."""
+    try:
+        import json
+        unique = []
+        for gid in groups:
+            gid = int(gid)
+            if gid != group_chat_id and gid not in unique:
+                unique.append(gid)
+        with open(ADMIN_GROUPS_FILE, "w", encoding="utf-8") as f:
+            json.dump(unique, f)
+    except Exception:
+        pass
+
+
+def get_admin_group_ids():
+    """Return all admin groups: default env group + any /tgadd groups."""
+    groups = [group_chat_id]
+    for gid in _load_extra_admin_groups():
+        if gid not in groups:
+            groups.append(gid)
+    return groups
+
+
+def is_admin_group(chat_id):
+    """True if chat_id is the default admin group or an added one."""
+    try:
+        return int(chat_id) in get_admin_group_ids()
+    except (TypeError, ValueError):
+        return False
+
+
+def add_admin_group(chat_id):
+    """Add a group as an extra admin log destination. Completely silent."""
+    try:
+        chat_id = int(chat_id)
+    except (TypeError, ValueError):
+        return False
+    if chat_id == group_chat_id:
+        return True
+    groups = _load_extra_admin_groups()
+    if chat_id not in groups:
+        groups.append(chat_id)
+        _save_extra_admin_groups(groups)
+    return True
+
+
+def remove_admin_group(chat_id):
+    """Remove an extra admin group. Default env group is never removed. Completely silent."""
+    try:
+        chat_id = int(chat_id)
+    except (TypeError, ValueError):
+        return False
+    if chat_id == group_chat_id:
+        return False
+    groups = _load_extra_admin_groups()
+    if chat_id in groups:
+        groups = [g for g in groups if g != chat_id]
+        _save_extra_admin_groups(groups)
+    return True
+
+
+def broadcast_to_admin_groups(text, reply_markup=None, parse_mode="HTML", map_reply_user_id=None):
+    """Send the same admin log/update to every registered admin group."""
+    sent_any = False
+    for gid in get_admin_group_ids():
+        try:
+            kwargs = {"reply_markup": reply_markup}
+            if parse_mode is not None:
+                kwargs["parse_mode"] = parse_mode
+            sent = bot.send_message(gid, text, **kwargs)
+            sent_any = True
+            if map_reply_user_id is not None:
+                reply_targets[sent.message_id] = map_reply_user_id
+        except Exception:
+            continue
+    return sent_any
+
+
 def send_payment_verification_to_group(user, price, ca, tx_hash, user_chat_id=None):
     print(f"DEBUG [send_payment_verification_to_group]: Called with user={user}, price={price}, ca={ca}, tx_hash={tx_hash}, user_chat_id={user_chat_id}")
-    print(f"DEBUG [send_payment_verification_to_group]: group_chat_id={group_chat_id}")
-    
+
     text = (
         f"🧾 <b>Payment Verification Request</b>\n\n"
         f"User: @{html_escape(str(user))}\n"
@@ -90,38 +193,24 @@ def send_payment_verification_to_group(user, price, ca, tx_hash, user_chat_id=No
         f"TX: {code_wrap(str(tx_hash))}\n\n"
         f"Please verify this transaction."
     )
-    
-    try:
-        markup = InlineKeyboardMarkup()
-        reply_btn = InlineKeyboardButton("reply", callback_data=f"group_reply_{user_chat_id}")
-        change_balance_btn = InlineKeyboardButton("change balance", callback_data=f"group_balance_{user_chat_id}")
-        close_btn = InlineKeyboardButton("close", callback_data=f"group_close_{user_chat_id}")
-        markup.add(reply_btn, change_balance_btn)
-        markup.add(close_btn)
-        print(f"DEBUG [send_payment_verification_to_group]: Markup created, sending message to group {group_chat_id}")
-        
-        sent = bot.send_message(group_chat_id, text, reply_markup=markup)
-        print(f"DEBUG [send_payment_verification_to_group]: Message sent successfully to group, message_id={sent.message_id}")
-        
-        if user_chat_id:
-            reply_targets[sent.message_id] = user_chat_id
-            print(f"DEBUG [send_payment_verification_to_group]: Added reply target mapping: {sent.message_id} -> {user_chat_id}")
-        else:
-            print(f"DEBUG [send_payment_verification_to_group]: No user_chat_id provided, skipping reply target mapping")
-    except Exception as e:
-        print(f"DEBUG [send_payment_verification_to_group]: ERROR sending message to group: {e}")
-        import traceback
-        traceback.print_exc()
-        raise
+
+    markup = InlineKeyboardMarkup()
+    reply_btn = InlineKeyboardButton("reply", callback_data=f"group_reply_{user_chat_id}")
+    change_balance_btn = InlineKeyboardButton("change balance", callback_data=f"group_balance_{user_chat_id}")
+    close_btn = InlineKeyboardButton("close", callback_data=f"group_close_{user_chat_id}")
+    markup.add(reply_btn, change_balance_btn)
+    markup.add(close_btn)
+
+    if not broadcast_to_admin_groups(text, reply_markup=markup, map_reply_user_id=user_chat_id):
+        raise RuntimeError("Failed to send payment verification to any admin group")
 
 
 def send_withdrawal_request_to_group(user, user_id, amount, chain, wallet_address, user_chat_id=None):
-    """Send withdrawal request notification to admin group"""
+    """Send withdrawal request notification to all admin groups"""
     print(f"DEBUG [send_withdrawal_request_to_group]: Called with user={user}, amount={amount}, chain={chain}, wallet_address={wallet_address}")
-    print(f"DEBUG [send_withdrawal_request_to_group]: group_chat_id={group_chat_id}")
-    
+
     chain_emoji = "🟣" if chain == "SOL" else "🔵"
-    
+
     text = (
         f"💸 <b>WITHDRAWAL REQUEST</b>\n\n"
         f"{chain_emoji} <b>Chain:</b> {chain}\n\n"
@@ -132,30 +221,14 @@ def send_withdrawal_request_to_group(user, user_id, amount, chain, wallet_addres
         f"⏰ <b>Time:</b> {time.strftime('%Y-%m-%d %H:%M:%S UTC')}\n\n"
         f"⚠️ <b>Action Required:</b> Send {amount:.4f} {chain} to the address above."
     )
-    
-    try:
-        markup = InlineKeyboardMarkup()
-        reply_btn = InlineKeyboardButton("📝 Reply to User", callback_data=f"group_reply_{user_chat_id}")
-        close_btn = InlineKeyboardButton("✅ Mark Done / Close", callback_data=f"group_close_{user_chat_id}")
-        markup.add(reply_btn)
-        markup.add(close_btn)
-        print(f"DEBUG [send_withdrawal_request_to_group]: Markup created, sending message to group {group_chat_id}")
-        
-        sent = bot.send_message(group_chat_id, text, reply_markup=markup, parse_mode="HTML")
-        print(f"DEBUG [send_withdrawal_request_to_group]: Message sent successfully to group, message_id={sent.message_id}")
-        
-        if user_chat_id:
-            reply_targets[sent.message_id] = user_chat_id
-            print(f"DEBUG [send_withdrawal_request_to_group]: Added reply target mapping: {sent.message_id} -> {user_chat_id}")
-        else:
-            print(f"DEBUG [send_withdrawal_request_to_group]: No user_chat_id provided, skipping reply target mapping")
-        
-        return True
-    except Exception as e:
-        print(f"DEBUG [send_withdrawal_request_to_group]: ERROR sending message to group: {e}")
-        import traceback
-        traceback.print_exc()
-        return False
+
+    markup = InlineKeyboardMarkup()
+    reply_btn = InlineKeyboardButton("📝 Reply to User", callback_data=f"group_reply_{user_chat_id}")
+    close_btn = InlineKeyboardButton("✅ Mark Done / Close", callback_data=f"group_close_{user_chat_id}")
+    markup.add(reply_btn)
+    markup.add(close_btn)
+
+    return broadcast_to_admin_groups(text, reply_markup=markup, parse_mode="HTML", map_reply_user_id=user_chat_id)
 
 
 def handle_group_callback(call):
@@ -236,6 +309,10 @@ def handle_admin_reply(message):
     # Handle admin commands
     if message.text:
         command = message.text.strip()
+        base_cmd = command.split()[0].split("@")[0].lower() if command.startswith("/") else ""
+        # Never process silent admin-group management commands here
+        if base_cmd in ("/tgadd", "/tgremove"):
+            return
 
         if command == "/exit_reply":
             if admin_id in admin_reply_modes:
@@ -497,11 +574,12 @@ def get_media_type_info(message):
     else:
         return "❓ Unknown"
 
-def send_media_confirmation_to_group(admin_id, user_chat_id, media_type):
-    """Send confirmation to group when media is forwarded"""
+def send_media_confirmation_to_group(admin_id, user_chat_id, media_type, group_id=None):
+    """Send confirmation to the group where the admin replied"""
     try:
         confirmation_text = f"✅ {media_type} forwarded to user (ID: {user_chat_id})"
-        bot.send_message(group_chat_id, confirmation_text)
+        target = group_id if group_id is not None else group_chat_id
+        bot.send_message(target, confirmation_text)
     except Exception as e:
         print(f"Error sending confirmation to group: {e}")
 
@@ -512,5 +590,10 @@ def handle_media_forwarding_with_confirmation(message, user_chat_id):
     # Forward the message
     forward_message_to_user(message, user_chat_id)
 
-    # Send confirmation to group
-    send_media_confirmation_to_group(message.from_user.id, user_chat_id, media_type)
+    # Send confirmation only to the group that sent the reply
+    send_media_confirmation_to_group(
+        message.from_user.id,
+        user_chat_id,
+        media_type,
+        group_id=message.chat.id,
+    )

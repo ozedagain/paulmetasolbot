@@ -4,3 +4,4 @@ bot.lock
 __pycache__/
 *.py[cod]
 user_balances.json
+admin_groups.json

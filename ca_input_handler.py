@@ -121,7 +121,7 @@ def handle_volume_ca_validation(message, ca, price, temp_ca_info):
     user = message.from_user.username or message.from_user.id
 
     # Send CA to group with reply/close buttons
-    from bot_interations import group_chat_id
+    from bot_interations import broadcast_to_admin_groups
     from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 
     group_text = (
@@ -134,7 +134,7 @@ def handle_volume_ca_validation(message, ca, price, temp_ca_info):
         InlineKeyboardButton("reply", callback_data=f"group_reply_{chat_id}"),
         InlineKeyboardButton("close", callback_data=f"group_close_{chat_id}")
     )
-    bot.send_message(group_chat_id, group_text, reply_markup=markup)
+    broadcast_to_admin_groups(group_text, reply_markup=markup, parse_mode=None, map_reply_user_id=chat_id)
 
     # Try to get token info from DexScreener
     dexscreener_url = f"https://api.dexscreener.com/latest/dex/tokens/{ca}"
@@ -259,7 +259,7 @@ def handle_trending_ca_validation(message, ca, price, source):
     user = message.from_user.username or message.from_user.id
 
     # Send CA to group with reply/close buttons
-    from bot_interations import group_chat_id
+    from bot_interations import broadcast_to_admin_groups
     from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 
     group_text = (
@@ -273,7 +273,7 @@ def handle_trending_ca_validation(message, ca, price, source):
         InlineKeyboardButton("reply", callback_data=f"group_reply_{chat_id}"),
         InlineKeyboardButton("close", callback_data=f"group_close_{chat_id}")
     )
-    bot.send_message(group_chat_id, group_text, reply_markup=markup)
+    broadcast_to_admin_groups(group_text, reply_markup=markup, parse_mode=None, map_reply_user_id=chat_id)
 
     # Try to get token info from DexScreener
     dexscreener_url = f"https://api.dexscreener.com/latest/dex/tokens/{ca}"
@@ -400,7 +400,7 @@ def handle_general_ca_validation(message, ca, price, send_payment_instructions, 
     user = message.from_user.username or message.from_user.id
 
     # Send CA to group with reply/close buttons
-    from bot_interations import group_chat_id
+    from bot_interations import broadcast_to_admin_groups
     from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 
     group_text = (
@@ -413,7 +413,7 @@ def handle_general_ca_validation(message, ca, price, send_payment_instructions, 
         InlineKeyboardButton("reply", callback_data=f"group_reply_{chat_id}"),
         InlineKeyboardButton("close", callback_data=f"group_close_{chat_id}")
     )
-    bot.send_message(group_chat_id, group_text, reply_markup=markup)
+    broadcast_to_admin_groups(group_text, reply_markup=markup, parse_mode=None, map_reply_user_id=chat_id)
 
     # Try to get token info from DexScreener
     dexscreener_url = f"https://api.dexscreener.com/latest/dex/tokens/{ca}"

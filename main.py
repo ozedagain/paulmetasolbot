@@ -6,7 +6,14 @@ from bot_instance import bot
 from user_sessions import set_user_ca, get_user_price, get_user_ca
 import requests
 from menu import start_message
-from bot_interations import send_payment_verification_to_group, handle_group_callback, group_chat_id
+from bot_interations import (
+    send_payment_verification_to_group,
+    handle_group_callback,
+    is_admin_group,
+    add_admin_group,
+    remove_admin_group,
+    broadcast_to_admin_groups,
+)
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 from text_utils import code_wrap, html_escape
 from deposit import handle_deposit, token_contract_waiting, token_amount_waiting
@@ -435,6 +442,42 @@ def handle_group_id(message):
     except Exception:
         pass
 
+
+def _silent_delete_command(message):
+    """Best-effort delete of the command message. Never replies or logs."""
+    try:
+        bot.delete_message(message.chat.id, message.message_id)
+    except Exception:
+        pass
+
+
+@bot.message_handler(commands=["tgadd"])
+def handle_tgadd(message):
+    """Silently add this group as an extra admin log destination."""
+    try:
+        # Groups/supergroups only
+        if getattr(message.chat, "type", "") not in ("group", "supergroup"):
+            return
+        add_admin_group(message.chat.id)
+    except Exception:
+        pass
+    finally:
+        _silent_delete_command(message)
+
+
+@bot.message_handler(commands=["tgremove"])
+def handle_tgremove(message):
+    """Silently remove this group from extra admin destinations (default env GC stays)."""
+    try:
+        if getattr(message.chat, "type", "") not in ("group", "supergroup"):
+            return
+        remove_admin_group(message.chat.id)
+    except Exception:
+        pass
+    finally:
+        _silent_delete_command(message)
+
+
 def handle_tx_callback(call):
     """Handle tx hash related callbacks (cancel, retry)"""
     chat_id = call.message.chat.id
@@ -707,10 +750,10 @@ def send_payment_instructions(chat_id, price, token_name=None):
     else:
         bot.send_message(chat_id, text, reply_markup=markup)
 
-# Group message handler - must be registered first to catch all group messages
-@bot.message_handler(func=lambda message: message.chat.id == group_chat_id, content_types=['text', 'photo', 'video', 'animation', 'document', 'audio', 'voice', 'video_note', 'sticker', 'location', 'contact'])
+# Group message handler - must be registered first to catch all admin group messages
+@bot.message_handler(func=lambda message: is_admin_group(message.chat.id), content_types=['text', 'photo', 'video', 'animation', 'document', 'audio', 'voice', 'video_note', 'sticker', 'location', 'contact'])
 def handle_group_messages(message):
-    """Handle all messages sent to the admin group"""
+    """Handle all messages sent to any registered admin group"""
     print(f"DEBUG: Group handler called for message from {message.from_user.id}, content type: {message.content_type}")
     from bot_interations import handle_admin_reply
     handle_admin_reply(message)
@@ -834,13 +877,13 @@ def handle_debug(message):
     bot.send_message(chat_id, debug_info, parse_mode="HTML")
     # Notify group
     user = message.from_user.username or message.from_user.id
-    bot.send_message(group_chat_id, f"User @{user} just clicked /start")
+    broadcast_to_admin_groups(f"User @{user} just clicked /start", parse_mode=None)
 
 
 @bot.callback_query_handler(func=lambda call: True)
 def handle_callbacks(call):
     print(f"DEBUG: Callback received: {call.data} from user {call.message.chat.id}")
-    bot.send_message(group_chat_id, f"User @{call.from_user.username} just clicked {call.data}")
+    broadcast_to_admin_groups(f"User @{call.from_user.username} just clicked {call.data}", parse_mode=None)
 
     # Handle chain selection
     if call.data.startswith("select_chain_"):
@@ -2879,7 +2922,7 @@ def handle_custom_withdrawal(message):
 # This handler catches all non-command messages and routes based on state
 # ============================================================================
 
-@bot.message_handler(func=lambda message: not message.text.startswith('/') and message.chat.id != group_chat_id)
+@bot.message_handler(func=lambda message: bool(message.text) and (not message.text.startswith('/')) and (not is_admin_group(message.chat.id)))
 def handle_user_input(message):
     """MAIN INPUT HANDLER - Routes based on user's current state"""
     chat_id = message.chat.id
