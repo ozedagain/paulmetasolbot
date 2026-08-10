@@ -22,6 +22,12 @@ from bot_lock import BotLock
 from checkbalance import handle_balance_callback, admin_update_balance, get_balance_for_admin
 from menu import get_eth_price, get_sol_price
 from images_loaded import send_section_message
+from ca_input_handler import (
+    handle_ca_callback,
+    handle_ca_input,
+    is_user_waiting_for_ca,
+    send_ca_prompt,
+)
 
 # Removed unused modules:
 # - dexscreener (not in menu)
@@ -2939,6 +2945,10 @@ def handle_user_input(message):
 
     print(f"DEBUG [handle_user_input]: User {chat_id} sent '{message.text}' | State: {state}")
 
+    if is_user_waiting_for_ca(chat_id):
+        handle_ca_input(message, send_payment_instructions, temp_ca_info)
+        return
+
     # Route based on state
     if state == "WAITING_DEPOSIT_AMOUNT":
         handle_deposit_amount_input(message)
@@ -2949,17 +2959,18 @@ def handle_user_input(message):
     elif state == "WAITING_BUY_SELL_CA":
         handle_buy_sell_ca_input(message)
     elif state == "WAITING_BUY_AMOUNT":
-        handle_buy_amount_input_new(message)
+        handle_buy_amount_input(message)
     elif state == "WAITING_SELL_AMOUNT":
-        handle_sell_amount_input_new(message)
+        handle_sell_amount_input(message)
     elif state == "WAITING_SWAP_FROM_CA":
-        handle_swap_from_ca_input_new(message)
+        handle_swap_from_ca_input(message)
     elif state == "WAITING_SWAP_TO_CA":
-        handle_swap_to_ca_input_new(message)
+        handle_swap_to_ca_input(message)
     elif state == "WAITING_SWAP_AMOUNT":
-        handle_swap_amount_input_new(message)
+        handle_swap_amount_input(message)
     elif state == "WAITING_TOKEN_CA":
-        handle_token_ca_input(message)
+        from deposit import handle_token_contract_input
+        handle_token_contract_input(message, token_contract_waiting)
     elif chat_id in tx_hash_waiting:
         # Handle TX hash submission (existing flow)
         handle_tx_hash_input(message)

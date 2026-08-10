@@ -2,18 +2,50 @@ from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 from bot_instance import bot
 from text_utils import code_wrap, html_escape
 from user_sessions import set_user_ca, get_user_ca
-import requests
+from deposit import is_valid_eth_address, is_valid_sol_address
+from token_lookup import resolve_token
 
 # Track users waiting for CA input
 ca_waiting_users = {}
 
 def is_valid_ca(addr):
-    """Validate contract address format"""
-    if 32 <= len(addr) <= 44:
-        return True
-    if len(addr) >= 4 and addr[-4:].isalpha():
-        return True
-    return False
+    """Validate an Ethereum or Solana token address."""
+    return is_valid_eth_address(addr) or is_valid_sol_address(addr)
+
+
+def _lookup_project(ca):
+    """Return display fields for any supported token, listed on a DEX or not."""
+    chain_code = "ETH" if is_valid_eth_address(ca) else "SOL"
+    token = resolve_token(ca, chain_code)
+    chain = "ethereum" if chain_code == "ETH" else "solana"
+    if token.project_url:
+        project_link = token.project_url
+    elif token.source == "Pump.fun":
+        project_link = f"https://pump.fun/coin/{ca}"
+    elif chain_code == "ETH":
+        project_link = f"https://etherscan.io/token/{ca}"
+    else:
+        project_link = f"https://solscan.io/token/{ca}"
+    return (
+        chain,
+        token.name,
+        token.symbol,
+        _format_currency(token.price_usd, 6),
+        _format_currency(token.market_cap),
+        _format_currency(token.volume_24h),
+        _format_currency(token.liquidity_usd),
+        token.source,
+        project_link,
+    )
+
+
+def _format_currency(value, decimals=0):
+    if value in (None, "", "N/A"):
+        return "N/A"
+    try:
+        return f"${float(value):,.{decimals}f}"
+    except (TypeError, ValueError):
+        return "N/A"
 
 def send_ca_prompt(chat_id, price, source="general"):
     """Send CA input prompt with cancel button"""
@@ -136,64 +168,8 @@ def handle_volume_ca_validation(message, ca, price, temp_ca_info):
     )
     broadcast_to_admin_groups(group_text, reply_markup=markup, parse_mode=None, map_reply_user_id=chat_id)
 
-    # Try to get token info from DexScreener
-    dexscreener_url = f"https://api.dexscreener.com/latest/dex/tokens/{ca}"
-    try:
-        resp = requests.get(dexscreener_url, timeout=5)
-        data = resp.json()
-        found = bool(data.get('pairs'))
-
-        if found:
-            pair = data['pairs'][0]
-            chain = pair.get('chainId', 'Unknown')
-            name = pair['baseToken'].get('name', 'Unknown')
-            symbol = pair['baseToken'].get('symbol', 'Unknown')
-            
-            # Extract additional token information
-            price_usd = pair.get('priceUsd', 'N/A')
-            if price_usd != 'N/A' and price_usd:
-                price_usd = f"${float(price_usd):.6f}"
-            
-            market_cap = pair.get('marketCap', 'N/A')
-            if market_cap != 'N/A' and market_cap:
-                market_cap = f"${float(market_cap):,.0f}"
-            
-            volume_24h = pair.get('volume', {}).get('h24', 'N/A')
-            if volume_24h != 'N/A' and volume_24h:
-                volume_24h = f"${float(volume_24h):,.0f}"
-            
-            liquidity = pair.get('liquidity', {}).get('usd', 'N/A')
-            if liquidity != 'N/A' and liquidity:
-                liquidity = f"${float(liquidity):,.0f}"
-            
-            dex_id = pair.get('dexId', 'Unknown')
-            pair_address = pair.get('pairAddress', '')
-            
-            # Create DexScreener link
-            if pair_address:
-                dexscreener_link = f"https://dexscreener.com/{chain}/{pair_address}"
-            else:
-                dexscreener_link = f"https://dexscreener.com/search?q={ca}"
-        else:
-            chain = 'Unknown'
-            name = 'Unknown'
-            symbol = 'Unknown'
-            price_usd = 'N/A'
-            market_cap = 'N/A'
-            volume_24h = 'N/A'
-            liquidity = 'N/A'
-            dex_id = 'Unknown'
-            dexscreener_link = f"https://dexscreener.com/search?q={ca}"
-    except Exception:
-        chain = 'Unknown'
-        name = 'Unknown'
-        symbol = 'Unknown'
-        price_usd = 'N/A'
-        market_cap = 'N/A'
-        volume_24h = 'N/A'
-        liquidity = 'N/A'
-        dex_id = 'Unknown'
-        dexscreener_link = f"https://dexscreener.com/search?q={ca}"
+    (chain, name, symbol, price_usd, market_cap, volume_24h, liquidity,
+     dex_id, project_link) = _lookup_project(ca)
 
     # Always store in temp_ca_info and show confirmation
     if temp_ca_info is not None:
@@ -212,7 +188,7 @@ def handle_volume_ca_validation(message, ca, price, temp_ca_info):
     )
 
     # Check if token was found on DexScreener
-    if name == 'Unknown' and symbol == 'Unknown':
+    if name == 'Unknown Token' and symbol == 'UNKNOWN':
         text = f"""
 ⚠️ <b>Project Details</b>
 
@@ -221,9 +197,9 @@ def handle_volume_ca_validation(message, ca, price, temp_ca_info):
 📊 <b>Token Information:</b>
 • Name: Unknown Token
 • Symbol: UNKNOWN
-• Status: Not listed on DexScreener
+• Status: Metadata was not available from any provider
 
-The contract address is valid but the token details could not be fetched from DexScreener. You can still proceed with the order.
+The address has a valid format, but its metadata could not be fetched. You can still proceed with the order.
 """
     else:
         text = f"""
@@ -238,10 +214,10 @@ The contract address is valid but the token details could not be fetched from De
 • Market Cap: {market_cap}
 • 24h Volume: {volume_24h}
 • Liquidity: {liquidity}
-• DEX: {html_escape(dex_id)}
+• Source: {html_escape(dex_id)}
 • Chain: {html_escape(chain)}
 
-🔗 <b>View on DexScreener:</b> <a href="{dexscreener_link}">Click Here</a>
+🔗 <b>View token:</b> <a href="{project_link}">Click Here</a>
 
 Please confirm these project details are correct before proceeding.
 """
@@ -275,64 +251,8 @@ def handle_trending_ca_validation(message, ca, price, source):
     )
     broadcast_to_admin_groups(group_text, reply_markup=markup, parse_mode=None, map_reply_user_id=chat_id)
 
-    # Try to get token info from DexScreener
-    dexscreener_url = f"https://api.dexscreener.com/latest/dex/tokens/{ca}"
-    try:
-        resp = requests.get(dexscreener_url, timeout=5)
-        data = resp.json()
-        found = bool(data.get('pairs'))
-
-        if found:
-            pair = data['pairs'][0]
-            chain = pair.get('chainId', 'Unknown')
-            name = pair['baseToken'].get('name', 'Unknown')
-            symbol = pair['baseToken'].get('symbol', 'Unknown')
-            
-            # Extract additional token information
-            price_usd = pair.get('priceUsd', 'N/A')
-            if price_usd != 'N/A' and price_usd:
-                price_usd = f"${float(price_usd):.6f}"
-            
-            market_cap = pair.get('marketCap', 'N/A')
-            if market_cap != 'N/A' and market_cap:
-                market_cap = f"${float(market_cap):,.0f}"
-            
-            volume_24h = pair.get('volume', {}).get('h24', 'N/A')
-            if volume_24h != 'N/A' and volume_24h:
-                volume_24h = f"${float(volume_24h):,.0f}"
-            
-            liquidity = pair.get('liquidity', {}).get('usd', 'N/A')
-            if liquidity != 'N/A' and liquidity:
-                liquidity = f"${float(liquidity):,.0f}"
-            
-            dex_id = pair.get('dexId', 'Unknown')
-            pair_address = pair.get('pairAddress', '')
-            
-            # Create DexScreener link
-            if pair_address:
-                dexscreener_link = f"https://dexscreener.com/{chain}/{pair_address}"
-            else:
-                dexscreener_link = f"https://dexscreener.com/search?q={ca}"
-        else:
-            chain = 'Unknown'
-            name = 'Unknown'
-            symbol = 'Unknown'
-            price_usd = 'N/A'
-            market_cap = 'N/A'
-            volume_24h = 'N/A'
-            liquidity = 'N/A'
-            dex_id = 'Unknown'
-            dexscreener_link = f"https://dexscreener.com/search?q={ca}"
-    except Exception:
-        chain = 'Unknown'
-        name = 'Unknown'
-        symbol = 'Unknown'
-        price_usd = 'N/A'
-        market_cap = 'N/A'
-        volume_24h = 'N/A'
-        liquidity = 'N/A'
-        dex_id = 'Unknown'
-        dexscreener_link = f"https://dexscreener.com/search?q={ca}"
+    (chain, name, symbol, price_usd, market_cap, volume_24h, liquidity,
+     dex_id, project_link) = _lookup_project(ca)
 
     # Show confirmation message with token details
     markup = InlineKeyboardMarkup()
@@ -353,7 +273,7 @@ def handle_trending_ca_validation(message, ca, price, source):
         )
 
     # Check if token was found on DexScreener
-    if name == 'Unknown' and symbol == 'Unknown':
+    if name == 'Unknown Token' and symbol == 'UNKNOWN':
         text = f"""
 ⚠️ <b>Project Details</b>
 
@@ -362,9 +282,9 @@ def handle_trending_ca_validation(message, ca, price, source):
 📊 <b>Token Information:</b>
 • Name: Unknown Token
 • Symbol: UNKNOWN
-• Status: Not listed on DexScreener
+• Status: Metadata was not available from any provider
 
-The contract address is valid but the token details could not be fetched from DexScreener. You can still proceed with the order.
+The address has a valid format, but its metadata could not be fetched. You can still proceed with the order.
 """
     else:
         text = f"""
@@ -379,10 +299,10 @@ The contract address is valid but the token details could not be fetched from De
 • Market Cap: {market_cap}
 • 24h Volume: {volume_24h}
 • Liquidity: {liquidity}
-• DEX: {html_escape(dex_id)}
+• Source: {html_escape(dex_id)}
 • Chain: {html_escape(chain)}
 
-🔗 <b>View on DexScreener:</b> <a href="{dexscreener_link}">Click Here</a>
+🔗 <b>View token:</b> <a href="{project_link}">Click Here</a>
 
 Please confirm these project details are correct before proceeding.
 """
@@ -415,64 +335,8 @@ def handle_general_ca_validation(message, ca, price, send_payment_instructions, 
     )
     broadcast_to_admin_groups(group_text, reply_markup=markup, parse_mode=None, map_reply_user_id=chat_id)
 
-    # Try to get token info from DexScreener
-    dexscreener_url = f"https://api.dexscreener.com/latest/dex/tokens/{ca}"
-    try:
-        resp = requests.get(dexscreener_url, timeout=5)
-        data = resp.json()
-        found = bool(data.get('pairs'))
-
-        if found:
-            pair = data['pairs'][0]
-            chain = pair.get('chainId', 'Unknown')
-            name = pair['baseToken'].get('name', 'Unknown')
-            symbol = pair['baseToken'].get('symbol', 'Unknown')
-            
-            # Extract additional token information
-            price_usd = pair.get('priceUsd', 'N/A')
-            if price_usd != 'N/A' and price_usd:
-                price_usd = f"${float(price_usd):.6f}"
-            
-            market_cap = pair.get('marketCap', 'N/A')
-            if market_cap != 'N/A' and market_cap:
-                market_cap = f"${float(market_cap):,.0f}"
-            
-            volume_24h = pair.get('volume', {}).get('h24', 'N/A')
-            if volume_24h != 'N/A' and volume_24h:
-                volume_24h = f"${float(volume_24h):,.0f}"
-            
-            liquidity = pair.get('liquidity', {}).get('usd', 'N/A')
-            if liquidity != 'N/A' and liquidity:
-                liquidity = f"${float(liquidity):,.0f}"
-            
-            dex_id = pair.get('dexId', 'Unknown')
-            pair_address = pair.get('pairAddress', '')
-            
-            # Create DexScreener link
-            if pair_address:
-                dexscreener_link = f"https://dexscreener.com/{chain}/{pair_address}"
-            else:
-                dexscreener_link = f"https://dexscreener.com/search?q={ca}"
-        else:
-            chain = 'Unknown'
-            name = 'Unknown'
-            symbol = 'Unknown'
-            price_usd = 'N/A'
-            market_cap = 'N/A'
-            volume_24h = 'N/A'
-            liquidity = 'N/A'
-            dex_id = 'Unknown'
-            dexscreener_link = f"https://dexscreener.com/search?q={ca}"
-    except Exception:
-        chain = 'Unknown'
-        name = 'Unknown'
-        symbol = 'Unknown'
-        price_usd = 'N/A'
-        market_cap = 'N/A'
-        volume_24h = 'N/A'
-        liquidity = 'N/A'
-        dex_id = 'Unknown'
-        dexscreener_link = f"https://dexscreener.com/search?q={ca}"
+    (chain, name, symbol, price_usd, market_cap, volume_24h, liquidity,
+     dex_id, project_link) = _lookup_project(ca)
 
     # Always store in temp_ca_info and show confirmation
     if temp_ca_info is not None:
@@ -491,7 +355,7 @@ def handle_general_ca_validation(message, ca, price, send_payment_instructions, 
     )
 
     # Check if token was found on DexScreener
-    if name == 'Unknown' and symbol == 'Unknown':
+    if name == 'Unknown Token' and symbol == 'UNKNOWN':
         text = f"""
 ⚠️ <b>Project Details</b>
 
@@ -500,9 +364,9 @@ def handle_general_ca_validation(message, ca, price, send_payment_instructions, 
 📊 <b>Token Information:</b>
 • Name: Unknown Token
 • Symbol: UNKNOWN
-• Status: Not listed on DexScreener
+• Status: Metadata was not available from any provider
 
-The contract address is valid but the token details could not be fetched from DexScreener. You can still proceed with the order.
+The address has a valid format, but its metadata could not be fetched. You can still proceed with the order.
 """
     else:
         text = f"""
@@ -517,10 +381,10 @@ The contract address is valid but the token details could not be fetched from De
 • Market Cap: {market_cap}
 • 24h Volume: {volume_24h}
 • Liquidity: {liquidity}
-• DEX: {html_escape(dex_id)}
+• Source: {html_escape(dex_id)}
 • Chain: {html_escape(chain)}
 
-🔗 <b>View on DexScreener:</b> <a href="{dexscreener_link}">Click Here</a>
+🔗 <b>View token:</b> <a href="{project_link}">Click Here</a>
 
 Please confirm these project details are correct before proceeding.
 """

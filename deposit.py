@@ -2,7 +2,7 @@ from bot_instance import bot
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 from text_utils import code_wrap, html_escape
 import re
-import requests
+from token_lookup import get_token_info as lookup_token_info
 
 # Track users waiting for token contract address input
 token_contract_waiting = set()
@@ -58,57 +58,8 @@ def _token_from_pair(pair, contract_address, chain="ETH"):
 
 
 def get_token_info(contract_address, chain="ETH"):
-    """Fetch token name and symbol for ETH or SOL via DexScreener (with ETH API fallbacks)."""
-    chain = (chain or "ETH").upper()
-    want_chain = "solana" if chain == "SOL" else "ethereum"
-
-    # DexScreener works for both Ethereum and Solana tokens
-    try:
-        url = f"https://api.dexscreener.com/latest/dex/tokens/{contract_address}"
-        response = requests.get(url, timeout=5)
-        if response.status_code == 200:
-            pairs = response.json().get("pairs") or []
-            # Prefer same-chain pairs, then any pair that actually contains this CA
-            same_chain = [p for p in pairs if p.get("chainId") == want_chain]
-            for pair in same_chain or pairs:
-                matched = _token_from_pair(pair, contract_address, chain)
-                if matched:
-                    return matched
-            # No exact CA match in DexScreener — fall through to other sources
-    except Exception as e:
-        print(f"Error fetching from DexScreener: {e}")
-
-    if chain == "SOL":
-        return "Unknown Token", "UNKNOWN"
-
-    # ETH fallbacks
-    try:
-        url = f"https://api.etherscan.io/api?module=token&action=tokeninfo&contractaddress={contract_address}"
-        response = requests.get(url, timeout=5)
-
-        if response.status_code == 200:
-            data = response.json()
-            if data.get('status') == '1' and data.get('result'):
-                result = data['result'][0] if isinstance(data['result'], list) else data['result']
-                token_name = result.get('tokenName', 'Unknown Token')
-                token_symbol = result.get('symbol', 'UNKNOWN')
-                return token_name, token_symbol
-    except Exception as e:
-        print(f"Error fetching token info: {e}")
-
-    try:
-        url = f"https://api.coingecko.com/api/v3/coins/ethereum/contract/{contract_address}"
-        response = requests.get(url, timeout=5)
-
-        if response.status_code == 200:
-            data = response.json()
-            token_name = data.get('name', 'Unknown Token')
-            token_symbol = data.get('symbol', 'UNKNOWN').upper()
-            return token_name, token_symbol
-    except Exception as e:
-        print(f"Error fetching from CoinGecko: {e}")
-
-    return "Unknown Token", "UNKNOWN"
+    """Fetch token metadata from DEX, launchpad, indexer, and chain RPC sources."""
+    return lookup_token_info(contract_address, chain)
 
 
 def get_invalid_ca_error_text(chain="ETH"):
@@ -356,26 +307,12 @@ def handle_token_contract_input(message, token_contract_waiting_set):
     chat_id = message.chat.id
     user_id = message.from_user.id
     contract_address = message.text.strip()
+    from checkbalance import get_user_chain
+    user_chain = get_user_chain(user_id) or "ETH"
     
     # Validate address format
-    if not is_valid_eth_address(contract_address):
-        error_text = """
-❌ <b>INVALID CONTRACT ADDRESS</b>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-The address you entered is not valid.
-
-✅ <b>Valid Format:</b>
-• Must start with 0x
-• Must have exactly 42 characters total
-• Only hexadecimal characters (0-9, a-f, A-F)
-
-<b>Example:</b>
-0xdAC17F958D2ee523a2206206994597C13D831ec7
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💡 <i>Please try again with a valid address</i>
-"""
+    if not is_valid_address_for_chain(contract_address, user_chain):
+        error_text = get_invalid_ca_error_text(user_chain)
         markup = InlineKeyboardMarkup(row_width=2)
         retry_btn = InlineKeyboardButton("🔄 Try Again", callback_data="deposit_tokens")
         cancel_btn = InlineKeyboardButton("❌ Cancel", callback_data="deposit")
@@ -391,7 +328,7 @@ The address you entered is not valid.
     
     # Fetch token information
     bot.send_message(chat_id, "🔍 <b>Fetching token information...</b>", parse_mode="HTML")
-    token_name, token_symbol = get_token_info(contract_address)
+    token_name, token_symbol = get_token_info(contract_address, user_chain)
     
     # Get or generate user wallet
     from checkbalance import get_user_wallet, generate_wallet_for_user
@@ -407,8 +344,6 @@ The address you entered is not valid.
     short_address = contract_address[:6] + '...' + contract_address[-4:]
     
     # Get user's chain for display
-    from checkbalance import get_user_chain
-    user_chain = get_user_chain(user_id) or "ETH"
     network_name = "Solana Mainnet" if user_chain == "SOL" else "Ethereum Mainnet"
     token_standard = "SPL" if user_chain == "SOL" else "ERC-20"
     other_chains = "other chains" if user_chain == "SOL" else "other chains (BSC, Polygon, etc.)"
