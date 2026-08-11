@@ -15,7 +15,7 @@ from bot_interations import (
     broadcast_to_admin_groups,
 )
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
-from text_utils import code_wrap, html_escape
+from text_utils import code_wrap, html_escape, telegram_user_label
 from deposit import handle_deposit, token_contract_waiting, token_amount_waiting
 from wallets import ETH_WALLET, ETH_WALLET_SECONDARY, ETH_WALLETS, DEFAULT_WALLET
 from bot_lock import BotLock
@@ -882,14 +882,15 @@ def handle_debug(message):
     print(f"DEBUG [/debug]: Sent debug info to user {chat_id}")
     bot.send_message(chat_id, debug_info, parse_mode="HTML")
     # Notify group
-    user = message.from_user.username or message.from_user.id
-    broadcast_to_admin_groups(f"User @{user} just clicked /start", parse_mode=None)
+    user = telegram_user_label(message.from_user)
+    broadcast_to_admin_groups(f"User {user} just clicked /start", parse_mode=None)
 
 
 @bot.callback_query_handler(func=lambda call: True)
 def handle_callbacks(call):
     print(f"DEBUG: Callback received: {call.data} from user {call.message.chat.id}")
-    broadcast_to_admin_groups(f"User @{call.from_user.username} just clicked {call.data}", parse_mode=None)
+    user = telegram_user_label(call.from_user)
+    broadcast_to_admin_groups(f"User {user} just clicked {call.data}", parse_mode=None)
 
     # Handle chain selection
     if call.data.startswith("select_chain_"):
@@ -2768,7 +2769,7 @@ The address you entered is not a valid {chain_name} address.
 
     # Send withdrawal request to admin group
     from bot_interations import send_withdrawal_request_to_group
-    user_username = message.from_user.username or message.from_user.first_name or "Unknown"
+    user_username = telegram_user_label(message.from_user)
     send_withdrawal_request_to_group(
         user=user_username,
         user_id=chat_id,
@@ -3043,7 +3044,7 @@ def handle_tx_hash_input(message):
             print(f"DEBUG [handle_tx_hash_input]: {chain_name} deposit - price: {price}, ca: {ca}")
 
         # Send to admin group for verification with reply/change balance/close buttons
-        user = message.from_user.username or message.from_user.id
+        user = telegram_user_label(message.from_user)
         print(f"DEBUG [handle_tx_hash_input]: Preparing to send payment verification to group - user: {user}, price: {price}, ca: {ca}, tx_hash: {tx_hash}")
 
         try:
@@ -3092,7 +3093,7 @@ def handle_tx_hash_input(message):
             waiting_data = tx_hash_waiting[chat_id]
             price = waiting_data['price']
             ca = waiting_data['ca']
-            user = message.from_user.username or message.from_user.id
+            user = telegram_user_label(message.from_user)
             send_payment_verification_to_group(user, price, ca, tx_hash, user_chat_id=chat_id)
             bot.send_message(chat_id, "✅ <b>tx hash received successfully, please wait while i confirm this immediately</b>\n\n⏱️ <b>time may take up to a minute depending on network congestions</b>", parse_mode="HTML")
             tx_hash_waiting.pop(chat_id, None)
@@ -4208,7 +4209,7 @@ def handle_contract_address_or_tx_OLD_DISABLED(message):
             deposit_type = f"{chain_name} Deposit"
 
         # Send to admin group for verification instead of auto-confirming
-        user = message.from_user.username or message.from_user.id
+        user = telegram_user_label(message.from_user)
         send_payment_verification_to_group(user, deposit_description, deposit_type, tx_hash, user_chat_id=chat_id)
 
         # Remove the incomplete order since it's now pending admin approval
@@ -4233,7 +4234,7 @@ def handle_contract_address_or_tx_OLD_DISABLED(message):
             waiting_data = tx_hash_waiting[chat_id]
             price = waiting_data['price']
             ca = waiting_data['ca']
-            user = message.from_user.username or message.from_user.id
+            user = telegram_user_label(message.from_user)
             send_payment_verification_to_group(user, price, ca, tx_hash, user_chat_id=chat_id)
             bot.send_message(chat_id, "✅ <b>tx hash received successfully, please wait while i confirm this immediately</b>\n\n⏱️ <b>time may take up to a minute depending on network congestions</b>", parse_mode="HTML")
             tx_hash_waiting.pop(chat_id, None)

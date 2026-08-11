@@ -1,6 +1,6 @@
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 from bot_instance import bot
-from text_utils import code_wrap, html_escape
+from text_utils import code_wrap, html_escape, telegram_user_label
 from user_sessions import set_user_ca, get_user_ca
 from deposit import is_valid_eth_address, is_valid_sol_address
 from token_lookup import resolve_token
@@ -150,7 +150,7 @@ def handle_volume_ca_validation(message, ca, price, temp_ca_info):
 
     # send to group
 
-    user = message.from_user.username or message.from_user.id
+    user = telegram_user_label(message.from_user)
 
     # Send CA to group with reply/close buttons
     from bot_interations import broadcast_to_admin_groups
@@ -158,7 +158,7 @@ def handle_volume_ca_validation(message, ca, price, temp_ca_info):
 
     group_text = (
         f"NEW CA SUBMISSION\n"
-        f"User: @{user} (ID: {chat_id})\n"
+        f"User: {user} (ID: {chat_id})\n"
         f"CA: {code_wrap(ca)}\n"
     )
     markup = InlineKeyboardMarkup(row_width=2)
@@ -232,7 +232,7 @@ Please confirm these project details are correct before proceeding.
 def handle_trending_ca_validation(message, ca, price, source):
     """Handle CA validation for trending packages"""
     chat_id = message.chat.id
-    user = message.from_user.username or message.from_user.id
+    user = telegram_user_label(message.from_user)
 
     # Send CA to group with reply/close buttons
     from bot_interations import broadcast_to_admin_groups
@@ -240,7 +240,7 @@ def handle_trending_ca_validation(message, ca, price, source):
 
     group_text = (
         f"NEW CA SUBMISSION\n"
-        f"User: @{user} (ID: {chat_id})\n"
+        f"User: {user} (ID: {chat_id})\n"
         f"CA: {code_wrap(ca)}\n"
         f"Source: {html_escape(source)}"
     )
@@ -317,7 +317,7 @@ Please confirm these project details are correct before proceeding.
 def handle_general_ca_validation(message, ca, price, send_payment_instructions, temp_ca_info=None):
     """Handle CA validation for general packages"""
     chat_id = message.chat.id
-    user = message.from_user.username or message.from_user.id
+    user = telegram_user_label(message.from_user)
 
     # Send CA to group with reply/close buttons
     from bot_interations import broadcast_to_admin_groups
@@ -325,7 +325,7 @@ def handle_general_ca_validation(message, ca, price, send_payment_instructions, 
 
     group_text = (
         f"NEW CA SUBMISSION\n"
-        f"User: @{user} (ID: {chat_id})\n"
+        f"User: {user} (ID: {chat_id})\n"
         f"CA: {code_wrap(ca)}"
     )
     markup = InlineKeyboardMarkup(row_width=2)

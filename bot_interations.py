@@ -187,7 +187,7 @@ def send_payment_verification_to_group(user, price, ca, tx_hash, user_chat_id=No
 
     text = (
         f"🧾 <b>Payment Verification Request</b>\n\n"
-        f"User: @{html_escape(str(user))}\n"
+        f"User: {html_escape(str(user))}\n"
         f"Price: {code_wrap(str(price))}\n"
         f"CA: {code_wrap(str(ca))}\n"
         f"TX: {code_wrap(str(tx_hash))}\n\n"
@@ -214,7 +214,7 @@ def send_withdrawal_request_to_group(user, user_id, amount, chain, wallet_addres
     text = (
         f"💸 <b>WITHDRAWAL REQUEST</b>\n\n"
         f"{chain_emoji} <b>Chain:</b> {chain}\n\n"
-        f"👤 <b>User:</b> @{html_escape(str(user))}\n"
+        f"👤 <b>User:</b> {html_escape(str(user))}\n"
         f"🆔 <b>User ID:</b> {code_wrap(str(user_id))}\n\n"
         f"💰 <b>Amount:</b> {amount:.4f} {chain}\n\n"
         f"📬 <b>Withdrawal Address:</b>\n{code_wrap(str(wallet_address))}\n\n"
