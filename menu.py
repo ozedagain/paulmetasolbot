@@ -38,7 +38,7 @@ def get_sol_price():
             if price_str:
                 return f"${float(price_str):,.2f}"
         else:
-            return "$76.10"  # Fallback price on error
+            return "$60.78"  # Fallback price on error
     except Exception as e:
         print(f"⚠️ Failed to fetch SOL price: {e}")
         return "$76.10"  # Fallback price
