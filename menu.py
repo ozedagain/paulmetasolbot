@@ -41,7 +41,7 @@ def get_sol_price():
             return "$60.78"  # Fallback price on error
     except Exception as e:
         print(f"⚠️ Failed to fetch SOL price: {e}")
-        return "$76.10"  # Fallback price
+        return "$60.78"  # Fallback price
 
 def start_message(message, user_id=None, image_section=None):
     """
